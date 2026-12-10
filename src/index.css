@@ -1,0 +1,11 @@
+@import 'tailwindcss';
+
+/* Base de usabilidade: texto nunca menor que 16px e contraste AA sobre fundo claro. */
+html {
+  font-size: 16px;
+}
+
+body {
+  background-color: var(--color-slate-50);
+  color: var(--color-slate-900);
+}

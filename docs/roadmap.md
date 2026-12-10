@@ -5,7 +5,7 @@ Cada etapa só fecha depois que o Rilson testa o "pronto quando" no navegador.
 
 | Etapa | Nome | Migração | Status |
 | --- | --- | --- | --- |
-| 0 | Fundação | g0001 | a fazer |
+| 0 | Fundação | g0001 | em teste (10/12/2026) |
 | 1 | Cadastros complementares | g0002 | a fazer |
 | 2 | Negócios, apólices e motor de cálculo | g0003 | a fazer |
 | 3 | Vencimentos e renovações | (g0003) | a fazer |
@@ -56,6 +56,27 @@ CSV no padrão do Painel (decisão 162).
 Junto com a estratégia comercial do Painel (planos, termos, LGPD, e-mails).
 
 ## Decisões em aberto
+- [ ] **Antes da Etapa 1 — a `g0002` não aplica no banco do Painel.** `public.corretores` (0023) não tem
+  `unique (corretora_id, id)`, exigida pela ligação `gestao.produtores → corretores` ("there is no unique
+  constraint matching given keys"). Testado num Postgres 16 com as migrações 0001 a 0023. Opções:
+  (a) pedir ao Painel uma migração 0024 que só acrescenta essa chave em `corretores` (recomendado: não muda
+  nada para o Painel e mantém a ligação blindada entre corretoras); (b) ligar só por `corretor_id` com
+  `on delete set null` e um gatilho em `gestao.produtores` que confere se o corretor é da mesma corretora.
+  Outras tabelas do Painel também não têm essa chave: ramos, equivalencias_de_ramo, mapeamentos,
+  modelos_mensagem, meios_de_contato, campos_personalizados e filtros_salvos.
+- [ ] **Antes da Etapa 1 — perfil produtor na `g0002`.** As regras de produtores, segurados_dados,
+  seguradoras_dados e comissoes_padrao são só "da corretora": o produtor lê e grava tudo (PIX e % de outros
+  produtores, renda dos segurados, comissões), o que contraria o item 6 de `modelo-de-dados.md`. Na `g0003`,
+  o produtor também lê documentos sem negócio e todos os arquivos de `documentos-apolices`. E vê as tabelas
+  do Painel (clientes, parcelas), o que o módulo não fecha sem alterar regras do Painel.
+- [ ] **Antes da Etapa 1 — histórico.** `juntar_seguradoras()` do Painel apaga em cascata seguradoras_dados e
+  comissoes_padrao da seguradora de origem; essas tabelas (e itens_segurados e documentos) não têm o gatilho
+  de histórico, então a perda não fica registrada.
+- [ ] **Antes da Etapa 2 — renovação com o mesmo número.** O índice único da apólice (seguradora + apólice +
+  endosso) impede cadastrar a renovação quando a seguradora mantém o número da apólice.
+- [ ] **Antes da Etapa 2 — centavos que não fecham.** Arredondando cada resultado separado, as partes não
+  somam o todo: caso C, produtor 78,09 + corretora 52,06 = 130,15, e o "após impostos" é 130,14; caso B,
+  bruta 318,24 − ISS 6,36 = 311,88, e a líquida é 311,87. Decidir qual valor absorve a diferença.
 - [ ] Regra de ISS retido × imposto da corretora (6%): confirmar com o contador (antes da Etapa 2).
 - [ ] Seguradora paga comissão de uma vez ou por parcela? (antes da Etapa 4)
 - [ ] Repasse do produtor sobre comissão após impostos (atual) ou sobre a bruta?

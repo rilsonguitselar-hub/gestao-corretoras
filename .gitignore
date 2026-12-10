@@ -1,0 +1,20 @@
+# Chaves e configurações locais (nunca commitar)
+.env
+.env.*
+!.env.example
+
+# Dependências e arquivos gerados
+node_modules/
+dist/
+coverage/
+
+# Supabase local
+supabase/.temp/
+supabase/.branches/
+
+# Registros e arquivos do sistema/editor
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
