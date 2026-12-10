@@ -1,0 +1,17 @@
+# Cabeçalhos de segurança do Cloudflare Pages (decisão 122).
+# Valem para todas as páginas e arquivos do site.
+# connect-src: o próprio site, o Supabase e o ViaCEP (busca do endereço pelo CEP, decisão 149).
+# frame-src: o quadro escondido que abre o programa de e-mail pelo link mailto: (decisões 119 e 153).
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Cross-Origin-Opener-Policy: same-origin
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://viacep.com.br; frame-src 'self' mailto:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+
+# Arquivos do build têm o código no nome: podem ficar guardados no navegador por um ano.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
