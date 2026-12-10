@@ -5,11 +5,14 @@
 -- neles: dados do segurado (PF/PJ, endereço...), dados fiscais da seguradora
 -- (ISS retido), produtores (quem recebe repasse) e a comissão padrão por
 -- seguradora × ramo.
--- Por quê: decisões G2 (um cadastro só, o do Painel) e G4 (ligações que nunca
--- barram o Painel), em docs/decisoes.md.
+-- Por quê: decisões G2 (um cadastro só, o do Painel), G4 (ligações que nunca
+-- barram o Painel) e G10 (regras por perfil e histórico), em docs/decisoes.md.
 --
--- Depende de: g0001 aplicada; Painel com a 0023 (clientes, seguradoras,
---   corretores, todos com unique (corretora_id, id)).
+-- Depende de: g0001 aplicada; Painel com a 0024 (clientes e seguradoras têm
+--   unique (corretora_id, id) desde a 0001; corretores ganhou a chave na 0024,
+--   pedida por este módulo: docs/pedidos-ao-painel.md).
+-- Perfis (decisão G3): o produtor só lê o próprio cadastro e os segurados dele;
+--   só admin e operador gravam.
 -- Ligações com tabelas do Painel: SEMPRE com corretora_id junto e com
 --   "on delete cascade" (tabela complementar) ou "on delete set null (coluna)"
 --   (registro que precisa sobreviver). Nunca "restrict": apagar ou juntar no
@@ -22,6 +25,11 @@
 do $$ begin
   if to_regclass('gestao.configuracoes') is null then
     raise exception 'Falta a migração g0001 do módulo de gestão.';
+  end if;
+  if not exists (select 1 from pg_constraint
+                 where conrelid = 'public.corretores'::regclass
+                   and conname = 'corretores_corretora_id_id_key') then
+    raise exception 'Falta a migração 0024 do Painel (chave corretora_id, id em public.corretores).';
   end if;
 end $$;
 
@@ -112,31 +120,63 @@ create table if not exists gestao.comissoes_padrao (
     on delete cascade
 );
 
--- ---------- RLS: padrão do Painel, uma regra por tabela ----------
+-- ---------- RLS: por corretora e por perfil (decisões G3 e G10) ----------
+-- Uma regra por ação (ver, cadastrar, alterar, apagar), sem "for all": uma regra
+-- "for all" também vale para ver e abriria a leitura para todos os perfis.
+-- Ver: admin e operador veem tudo da corretora; o produtor vê só o próprio
+--   cadastro (sem o PIX e o % de repasse dos outros) e os segurados ligados a ele.
+--   Dados da seguradora e comissões padrão não são pessoais: todos veem.
+-- Gravar: admin e operador.
 alter table gestao.produtores        enable row level security;
 alter table gestao.segurados_dados   enable row level security;
 alter table gestao.seguradoras_dados enable row level security;
 alter table gestao.comissoes_padrao  enable row level security;
 
-drop policy if exists produtores_da_corretora on gestao.produtores;
-create policy produtores_da_corretora on gestao.produtores for all to authenticated
-  using (corretora_id = (select public.corretora_atual()))
-  with check (corretora_id = (select public.corretora_atual()));
-
-drop policy if exists segurados_dados_da_corretora on gestao.segurados_dados;
-create policy segurados_dados_da_corretora on gestao.segurados_dados for all to authenticated
-  using (corretora_id = (select public.corretora_atual()))
-  with check (corretora_id = (select public.corretora_atual()));
-
+-- Regras antigas desta migração (uma "for all" por tabela), caso ela já tenha rodado no dev.
+drop policy if exists produtores_da_corretora        on gestao.produtores;
+drop policy if exists segurados_dados_da_corretora   on gestao.segurados_dados;
 drop policy if exists seguradoras_dados_da_corretora on gestao.seguradoras_dados;
-create policy seguradoras_dados_da_corretora on gestao.seguradoras_dados for all to authenticated
-  using (corretora_id = (select public.corretora_atual()))
-  with check (corretora_id = (select public.corretora_atual()));
+drop policy if exists comissoes_padrao_da_corretora  on gestao.comissoes_padrao;
 
-drop policy if exists comissoes_padrao_da_corretora on gestao.comissoes_padrao;
-create policy comissoes_padrao_da_corretora on gestao.comissoes_padrao for all to authenticated
-  using (corretora_id = (select public.corretora_atual()))
-  with check (corretora_id = (select public.corretora_atual()));
+drop policy if exists produtores_ver on gestao.produtores;
+create policy produtores_ver on gestao.produtores for select to authenticated
+  using (corretora_id = (select public.corretora_atual())
+         and ((select gestao.perfil_atual()) <> 'produtor' or id = (select gestao.produtor_atual())));
+
+drop policy if exists segurados_dados_ver on gestao.segurados_dados;
+create policy segurados_dados_ver on gestao.segurados_dados for select to authenticated
+  using (corretora_id = (select public.corretora_atual())
+         and ((select gestao.perfil_atual()) <> 'produtor' or produtor_id = (select gestao.produtor_atual())));
+
+drop policy if exists seguradoras_dados_ver on gestao.seguradoras_dados;
+create policy seguradoras_dados_ver on gestao.seguradoras_dados for select to authenticated
+  using (corretora_id = (select public.corretora_atual()));
+
+drop policy if exists comissoes_padrao_ver on gestao.comissoes_padrao;
+create policy comissoes_padrao_ver on gestao.comissoes_padrao for select to authenticated
+  using (corretora_id = (select public.corretora_atual()));
+
+-- Gravar (cadastrar, alterar, apagar): admin e operador, nas quatro tabelas.
+do $$
+declare
+  t text;
+begin
+  foreach t in array array['produtores', 'segurados_dados', 'seguradoras_dados', 'comissoes_padrao'] loop
+    execute format('drop policy if exists %I on gestao.%I', t || '_cadastrar', t);
+    execute format($p$create policy %I on gestao.%I for insert to authenticated
+      with check (corretora_id = (select public.corretora_atual())
+                  and (select gestao.perfil_atual()) in ('admin', 'operador'))$p$, t || '_cadastrar', t);
+    execute format('drop policy if exists %I on gestao.%I', t || '_alterar', t);
+    execute format($p$create policy %I on gestao.%I for update to authenticated
+      using (corretora_id = (select public.corretora_atual())
+             and (select gestao.perfil_atual()) in ('admin', 'operador'))
+      with check (corretora_id = (select public.corretora_atual()))$p$, t || '_alterar', t);
+    execute format('drop policy if exists %I on gestao.%I', t || '_apagar', t);
+    execute format($p$create policy %I on gestao.%I for delete to authenticated
+      using (corretora_id = (select public.corretora_atual())
+             and (select gestao.perfil_atual()) in ('admin', 'operador'))$p$, t || '_apagar', t);
+  end loop;
+end $$;
 
 revoke all on gestao.produtores, gestao.segurados_dados, gestao.seguradoras_dados,
               gestao.comissoes_padrao from anon, authenticated;
@@ -162,4 +202,12 @@ create trigger produtores_historico after insert or update or delete on gestao.p
   for each row execute function gestao.registrar_historico();
 drop trigger if exists segurados_dados_historico on gestao.segurados_dados;
 create trigger segurados_dados_historico after insert or update or delete on gestao.segurados_dados
+  for each row execute function gestao.registrar_historico();
+-- Também nas duas tabelas que o Painel apaga em cascata ao juntar seguradoras
+-- (juntar_seguradoras): o que sumiu fica no histórico para refazer (decisão G10).
+drop trigger if exists seguradoras_dados_historico on gestao.seguradoras_dados;
+create trigger seguradoras_dados_historico after insert or update or delete on gestao.seguradoras_dados
+  for each row execute function gestao.registrar_historico();
+drop trigger if exists comissoes_padrao_historico on gestao.comissoes_padrao;
+create trigger comissoes_padrao_historico after insert or update or delete on gestao.comissoes_padrao
   for each row execute function gestao.registrar_historico();
