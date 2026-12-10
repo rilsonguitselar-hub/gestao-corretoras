@@ -8,7 +8,9 @@
 -- =====================================================================
 
 -- Consulta 1 — migrações aplicadas (tudo deve ser true)
+-- painel_m0024: a migração 0024 do Painel, que a g0002 exige.
 select
+  exists (select 1 from pg_constraint where conname = 'corretores_corretora_id_id_key') as painel_m0024,
   to_regclass('gestao.configuracoes')    is not null as g0001,
   to_regclass('gestao.comissoes_padrao') is not null as g0002,
   to_regclass('gestao.vencimentos')      is not null as g0003,

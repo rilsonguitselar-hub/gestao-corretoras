@@ -4,7 +4,7 @@ Para quem vai criar o **módulo de gestão de apólices** num repositório separ
 usando o **mesmo banco Supabase** do Painel de Cobrança (projetos `dev` e `prod`).
 
 Este documento mostra como o banco, o login e o código do Painel funcionam hoje
-(até a migração 0023 e a decisão 193). Também diz o que o módulo novo pode
+(até a migração 0024 e a decisão 194). Também diz o que o módulo novo pode
 reaproveitar e o que ele **não pode mudar** sem quebrar o Painel.
 
 Fontes de verdade, neste repositório (`cobranca-corretoras`):
@@ -12,7 +12,7 @@ Fontes de verdade, neste repositório (`cobranca-corretoras`):
 | Assunto | Arquivo |
 | --- | --- |
 | Tabelas, colunas e segurança | `docs/modelo-de-dados.md` |
-| Migrações (o banco de fato) | `supabase/migrations/0001` a `0023` |
+| Migrações (o banco de fato) | `supabase/migrations/0001` a `0024` |
 | Roteiro de publicação e migrações | `docs/manual-tecnico/publicacao.md` |
 | Login e modo do app | `docs/manual-tecnico/login.md` |
 | Conferência do banco | `supabase/admin/conferir-banco.sql` |
@@ -106,8 +106,18 @@ importam para um módulo de apólices:
   - clientes antigos podem não ter documento.
 - **Ligações entre tabelas levam o `corretora_id` junto**, por exemplo
   `foreign key (corretora_id, cliente_id) references clientes (corretora_id, id)`.
-  Toda tabela tem `unique (corretora_id, id)` para isso. Assim o banco recusa
-  ligar dados de corretoras diferentes. **Repita esse padrão nas tabelas novas.**
+  Para isso, a tabela de destino precisa de `unique (corretora_id, id)`. Assim o
+  banco recusa ligar dados de corretoras diferentes. **Repita esse padrão nas
+  tabelas novas.**
+  - **Têm a chave:** `seguradoras`, `clientes`, `importacoes`, `parcelas`,
+    `contatos`, `agenda`, `exportacoes` e, a partir da migração 0024 (pedida
+    pelo módulo de gestão), `corretores`.
+  - **Não têm:** `ramos`, `equivalencias_de_ramo`, `mapeamentos`,
+    `modelos_mensagem`, `meios_de_contato`, `campos_personalizados`,
+    `filtros_salvos` e a própria `corretoras` (o tenant). Para ligar uma tabela
+    nova a uma delas, peça antes uma migração do Painel que acrescente a chave.
+    Sem ela, o Postgres recusa a ligação ("there is no unique constraint
+    matching given keys").
 - **Nomes comparados por "chave"** (sem acento, minúsculas, só `a-z`, `0-9` e
   `&`, espaços únicos), em `ramos.chave`, `corretores.chave` e
   `equivalencias_de_ramo.texto`:
@@ -527,6 +537,8 @@ Se precisar de algo disso, peça no repositório do Painel: vira uma migração
     número da parcela), da qual a importação depende;
   - `clientes_cpf_cnpj_unico`;
   - os `unique (corretora_id, nome/chave)`;
+  - os `unique (corretora_id, id)`, inclusive `corretores_corretora_id_id_key`
+    (migração 0024), dos quais as ligações do módulo dependem;
   - as ligações com `corretora_id` junto.
 - **Não gravar nulo em `parcelas.endosso`**: use `''`.
 - **Não criar gatilhos (`trigger`) em tabelas do Painel** que mudem dados ou
@@ -553,7 +565,7 @@ Se precisar de algo disso, peça no repositório do Painel: vira uma migração
 
 - **Não mexer no espaço `comprovantes`**: limites, tipos, privacidade, regras e
   o padrão de caminho `<corretora_id>/...`.
-- **Não editar migrações já aplicadas** (as `0001` a `0023`) nem os arquivos
+- **Não editar migrações já aplicadas** (as `0001` a `0024`) nem os arquivos
   `supabase/admin/` do Painel. O módulo novo tem as próprias.
 
 ### 5.5. Se o módulo novo gravar em tabelas do Painel

@@ -21,7 +21,7 @@ do Painel.
 | --- | --- | --- | --- |
 | `configuracoes` | alíquota de imposto e modo de ISS da corretora | `corretoras` | g0001 |
 | `historico` | quem mudou o quê (gatilho nas tabelas do módulo) | — | g0001 |
-| `produtores` | quem vende e recebe repasse: tipo, % repasse, PIX | `corretores` (opcional, `set null`) | g0002 |
+| `produtores` | quem vende e recebe repasse: tipo, % repasse, PIX | `corretores` (opcional, `set null`; precisa da 0024 do Painel) | g0002 |
 | `segurados_dados` | PF/PJ, nascimento, estado civil, ocupação, renda, endereço, score, produtor | `clientes` (`cascade`) | g0002 |
 | `seguradoras_dados` | CNPJ e % de ISS retido | `seguradoras` (`cascade`) | g0002 |
 | `comissoes_padrao` | % de comissão por seguradora × ramo | `seguradoras` (`cascade`) | g0002 |
@@ -48,8 +48,19 @@ gravação), `gestao.marcar_atualizado_em()`.
    Atenção: `juntar_seguradoras()` do Painel apaga a seguradora de origem, então os
    negócios dela ficam sem seguradora. Pedido futuro ao Painel: incluir
    `gestao.negocios` e `gestao.comissoes_padrao` na junção.
-6. Perfis: produtor vê só os próprios negócios (e as filhas deles) e repasses;
-   só admin grava repasses e configurações; admin e operador gravam o resto.
+6. Perfis (decisões G3 e G10). O banco garante, por regras separadas de ver e gravar:
+   - **produtor** vê só os próprios negócios (e as filhas deles: itens, parcelas,
+     documentos), os próprios repasses, o próprio cadastro em `produtores`, os
+     segurados ligados a ele ou aos negócios dele e os arquivos desses documentos;
+     vê também `seguradoras_dados` e `comissoes_padrao` (não são dados pessoais);
+     não grava nada;
+   - **operador** vê tudo da corretora e grava tudo, menos repasses e configurações;
+   - **admin** vê e grava tudo.
+   Limite: pelas regras do Painel, todo usuário da corretora (inclusive o
+   produtor) continua vendo as tabelas do Painel (`clientes`, `parcelas`...).
+7. Histórico: todas as tabelas do módulo com `id` têm o gatilho
+   `gestao.registrar_historico()`; assim, o que o Painel apaga em cascata
+   (ao juntar seguradoras ou apagar um cliente) fica registrado para refazer.
 
 ## Mapeamento planilha → sistema (importação, Etapa 5)
 

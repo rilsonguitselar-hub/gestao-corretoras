@@ -5,9 +5,9 @@
 -- segurados, as parcelas da apólice (com comissão prevista e recebida), os
 -- documentos, o espaço de arquivos "documentos-apolices" e a visão de
 -- vencimentos usada no painel de renovações.
--- Por quê: decisões G2, G4, G6 e G7 (docs/decisoes.md).
+-- Por quê: decisões G2, G4, G6, G7 e G10 (docs/decisoes.md).
 --
--- Depende de: g0002 aplicada; Painel com a 0023.
+-- Depende de: g0002 aplicada (e, por ela, o Painel com a 0024).
 -- NÃO grava em public.parcelas (decisão G6): as parcelas daqui são do módulo.
 -- A apólice usa a mesma identidade do Painel (seguradora + apólice + endosso,
 --   endosso '' quando não há) para uma ligação futura com a fila de cobrança.
@@ -188,12 +188,32 @@ create policy parcelas_gravar on gestao.parcelas_apolice for all to authenticate
          and (select gestao.perfil_atual()) in ('admin', 'operador'))
   with check (corretora_id = (select public.corretora_atual()));
 
+-- Documento de um negócio: quem vê o negócio vê o documento. Documento só do
+-- segurado (ficha cadastral, sem negócio): o produtor vê só dos segurados dele
+-- (o RLS de segurados_dados já filtra); admin e operador veem todos (decisão G10).
 drop policy if exists documentos_ver on gestao.documentos;
 create policy documentos_ver on gestao.documentos for select to authenticated
   using (corretora_id = (select public.corretora_atual())
-         and (negocio_id is null
-              or exists (select 1 from gestao.negocios n where n.corretora_id = documentos.corretora_id
-                                                           and n.id = documentos.negocio_id)));
+         and (
+           (negocio_id is not null
+            and exists (select 1 from gestao.negocios n where n.corretora_id = documentos.corretora_id
+                                                         and n.id = documentos.negocio_id))
+           or (negocio_id is null
+               and ((select gestao.perfil_atual()) <> 'produtor'
+                    or exists (select 1 from gestao.segurados_dados sd
+                               where sd.corretora_id = documentos.corretora_id
+                                 and sd.cliente_id = documentos.cliente_id)))
+         ));
+
+-- O produtor também vê os dados dos segurados dos negócios dele, mesmo que o
+-- segurado esteja ligado a outro produtor (substitui a regra da g0002).
+drop policy if exists segurados_dados_ver on gestao.segurados_dados;
+create policy segurados_dados_ver on gestao.segurados_dados for select to authenticated
+  using (corretora_id = (select public.corretora_atual())
+         and ((select gestao.perfil_atual()) <> 'produtor'
+              or produtor_id = (select gestao.produtor_atual())
+              or exists (select 1 from gestao.negocios n where n.corretora_id = segurados_dados.corretora_id
+                                                           and n.cliente_id = segurados_dados.cliente_id)));
 drop policy if exists documentos_gravar on gestao.documentos;
 create policy documentos_gravar on gestao.documentos for all to authenticated
   using (corretora_id = (select public.corretora_atual())
@@ -219,6 +239,12 @@ create trigger negocios_historico after insert or update or delete on gestao.neg
 drop trigger if exists parcelas_apolice_historico on gestao.parcelas_apolice;
 create trigger parcelas_apolice_historico after insert or update or delete on gestao.parcelas_apolice
   for each row execute function gestao.registrar_historico();
+drop trigger if exists itens_segurados_historico on gestao.itens_segurados;
+create trigger itens_segurados_historico after insert or update or delete on gestao.itens_segurados
+  for each row execute function gestao.registrar_historico();
+drop trigger if exists documentos_historico on gestao.documentos;
+create trigger documentos_historico after insert or update or delete on gestao.documentos
+  for each row execute function gestao.registrar_historico();
 
 -- ---------- Espaço de arquivos (mesmo padrão do "comprovantes" do Painel) ----------
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -226,10 +252,14 @@ values ('documentos-apolices', 'documentos-apolices', false, 10485760,
         array['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
 on conflict (id) do nothing;
 
+-- O produtor só abre o arquivo de um documento que ele pode ver em
+-- gestao.documentos (o RLS de documentos filtra); admin e operador, todos da corretora.
 drop policy if exists documentos_apolices_ver on storage.objects;
 create policy documentos_apolices_ver on storage.objects for select to authenticated
   using (bucket_id = 'documentos-apolices'
-         and (storage.foldername(name))[1] = (select public.corretora_atual())::text);
+         and (storage.foldername(name))[1] = (select public.corretora_atual())::text
+         and ((select gestao.perfil_atual()) <> 'produtor'
+              or exists (select 1 from gestao.documentos d where d.caminho = objects.name)));
 drop policy if exists documentos_apolices_enviar on storage.objects;
 create policy documentos_apolices_enviar on storage.objects for insert to authenticated
   with check (bucket_id = 'documentos-apolices'
@@ -242,8 +272,8 @@ create policy documentos_apolices_apagar on storage.objects for delete to authen
          and (select gestao.perfil_atual()) in ('admin', 'operador'));
 
 -- ---------- Visão do painel de vencimentos ----------
--- ATENÇÃO: confira os nomes das colunas de public.clientes e public.seguradoras
--- em docs/modelo-de-dados.md do Painel antes de aplicar (nome, telefone, email).
+-- Colunas do Painel usadas (conferidas com as migrações 0001 a 0024):
+-- public.clientes (nome, telefone, email) e public.seguradoras (nome).
 create or replace view gestao.vencimentos with (security_invoker = true) as
 select n.id, n.corretora_id, n.apolice, n.endosso, n.ramo, n.fim_vigencia,
        (n.fim_vigencia - current_date) as dias_para_vencer,

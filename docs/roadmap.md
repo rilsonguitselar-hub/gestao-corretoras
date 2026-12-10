@@ -56,22 +56,15 @@ CSV no padrão do Painel (decisão 162).
 Junto com a estratégia comercial do Painel (planos, termos, LGPD, e-mails).
 
 ## Decisões em aberto
-- [ ] **Antes da Etapa 1 — a `g0002` não aplica no banco do Painel.** `public.corretores` (0023) não tem
-  `unique (corretora_id, id)`, exigida pela ligação `gestao.produtores → corretores` ("there is no unique
-  constraint matching given keys"). Testado num Postgres 16 com as migrações 0001 a 0023. Opções:
-  (a) pedir ao Painel uma migração 0024 que só acrescenta essa chave em `corretores` (recomendado: não muda
-  nada para o Painel e mantém a ligação blindada entre corretoras); (b) ligar só por `corretor_id` com
-  `on delete set null` e um gatilho em `gestao.produtores` que confere se o corretor é da mesma corretora.
-  Outras tabelas do Painel também não têm essa chave: ramos, equivalencias_de_ramo, mapeamentos,
-  modelos_mensagem, meios_de_contato, campos_personalizados e filtros_salvos.
-- [ ] **Antes da Etapa 1 — perfil produtor na `g0002`.** As regras de produtores, segurados_dados,
-  seguradoras_dados e comissoes_padrao são só "da corretora": o produtor lê e grava tudo (PIX e % de outros
-  produtores, renda dos segurados, comissões), o que contraria o item 6 de `modelo-de-dados.md`. Na `g0003`,
-  o produtor também lê documentos sem negócio e todos os arquivos de `documentos-apolices`. E vê as tabelas
-  do Painel (clientes, parcelas), o que o módulo não fecha sem alterar regras do Painel.
-- [ ] **Antes da Etapa 1 — histórico.** `juntar_seguradoras()` do Painel apaga em cascata seguradoras_dados e
-  comissoes_padrao da seguradora de origem; essas tabelas (e itens_segurados e documentos) não têm o gatilho
-  de histórico, então a perda não fica registrada.
+- [x] **Resolvido (decisão G10) — a `g0002` não aplicava no banco do Painel.** Faltava `unique (corretora_id, id)`
+  em `public.corretores`. O Painel ganhou a migração 0024 (decisão 194 do Painel), que só acrescenta a chave;
+  a `g0002` confere se ela existe antes de começar. Ver `docs/pedidos-ao-painel.md`.
+- [x] **Resolvido (decisão G10) — perfil produtor.** `g0002` e `g0003` separam ver e gravar: o produtor vê só o
+  dele (cadastro, segurados, documentos e arquivos) e não grava; operador e admin gravam os cadastros.
+  Continua valendo o limite: o produtor vê as tabelas do Painel (clientes, parcelas), o que o módulo não
+  fecha sem alterar regras do Painel.
+- [x] **Resolvido (decisão G10) — histórico.** Gatilho de histórico também em seguradoras_dados,
+  comissoes_padrao, itens_segurados e documentos.
 - [ ] **Antes da Etapa 2 — renovação com o mesmo número.** O índice único da apólice (seguradora + apólice +
   endosso) impede cadastrar a renovação quando a seguradora mantém o número da apólice.
 - [ ] **Antes da Etapa 2 — centavos que não fecham.** Arredondando cada resultado separado, as partes não
@@ -84,4 +77,5 @@ Junto com a estratégia comercial do Painel (planos, termos, LGPD, e-mails).
 - [ ] Campos do cliente realmente usados (faixa de renda, ocupação, score).
 - [ ] Domínio do módulo (subdomínio próprio?) e endereço em Auth > Redirect URLs.
 - [ ] Quando e como ligar as parcelas do módulo à fila do Painel (decisão G6).
-- [ ] Pedir ao Painel: incluir as tabelas do módulo em `juntar_seguradoras()`.
+- [ ] Pedir ao Painel: incluir as tabelas do módulo em `juntar_seguradoras()` (hoje os dados da seguradora de
+  origem são apagados em cascata e ficam só no histórico).

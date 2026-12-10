@@ -50,15 +50,16 @@ que ela precisa já existe e para com uma mensagem clara se faltar.
 | Migração | O que cria | Precisa antes | Etapa |
 | --- | --- | --- | --- |
 | `g0001_fundacao_gestao.sql` | Esquema `gestao`, funções de perfil e de chave, `configuracoes`, `historico` | Painel com a `0023` | 0 |
-| `g0002_cadastros_gestao.sql` | `produtores`, `segurados_dados`, `seguradoras_dados`, `comissoes_padrao` | `g0001` (**ver aviso abaixo**) | 1 |
+| `g0002_cadastros_gestao.sql` | `produtores`, `segurados_dados`, `seguradoras_dados`, `comissoes_padrao` | `g0001` e o Painel com a **`0024`** | 1 |
 | `g0003_negocios_gestao.sql` | `negocios`, `itens_segurados`, `parcelas_apolice`, `documentos`, espaço `documentos-apolices`, visão `vencimentos` | `g0002` | 2 e 3 |
 | `g0004_repasses_gestao.sql` | `repasses` | `g0003` | 4 |
 
-**Aviso sobre a `g0002`:** como está hoje, ela **não aplica** no banco do
-Painel. A tabela `public.corretores` (migração 0023 do Painel) não tem
-`unique (corretora_id, id)`, que a ligação `gestao.produtores → corretores`
-exige. A correção é decidida antes da etapa 1 (ver "Decisões em aberto" em
-`docs/roadmap.md`). Não aplique a `g0002` até lá.
+**A `g0002` precisa da migração `0024` do Painel**
+(`0024_chave_dos_corretores_para_gestao.sql`, decisão 194 do Painel), que
+acrescenta `unique (corretora_id, id)` em `public.corretores`. Aplique a 0024
+pelo roteiro do Painel antes. Sem ela, a `g0002` para logo no começo com
+"Falta a migração 0024 do Painel" e não grava nada. A consulta 1 do
+`conferir-banco-gestao.sql` mostra `painel_m0024`.
 
 ## 3. Depois de cada migração: as duas conferências
 
