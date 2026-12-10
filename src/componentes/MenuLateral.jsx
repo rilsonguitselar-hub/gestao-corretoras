@@ -21,7 +21,8 @@ function useTelaLarga() {
 }
 
 /**
- * Menu lateral (decisão 190), recolhível:
+ * Menu lateral (decisão 190 do Painel), recolhível, com grupos e itens
+ * "Em breve" (decisão G9):
  * - No computador, recolhido por padrão: fica só o botão "Mostrar o menu" no
  *   canto e uma faixa fina na borda esquerda. Ao aproximar o mouse da faixa (ou
  *   do botão), o menu aparece por cima da tela e some ao tirar o mouse. O clique
@@ -30,7 +31,9 @@ function useTelaLarga() {
  *   volta ao recolhido. A escolha fica guardada no navegador.
  * - No celular, o menu fica no alto, fechado, com o botão "Menu".
  * @param {object} props
- * @param {string[]} props.itens chaves das telas do menu
+ * @param {Array<string | { chave: string, emBreve?: boolean } | { grupo: string, itens: Array<string | { chave: string, emBreve?: boolean }> }>} props.itens
+ *   telas do menu: a chave (texto em textos.menu), um item "Em breve" (aparece, mas não abre)
+ *   ou um grupo com título e as telas dele
  * @param {string} props.telaAtual
  * @param {(chave: string) => void} props.aoIr
  * @param {string|null} [props.usuario]
@@ -83,24 +86,57 @@ export default function MenuLateral({ itens, telaAtual, aoIr, usuario = null, ao
     setAbertoNoCelular(false)
   }
 
+  function itemDoMenu(item) {
+    const { chave, emBreve = false } = typeof item === 'string' ? { chave: item } : item
+    if (emBreve) {
+      // Tela de uma próxima etapa: aparece para mostrar o que vem, mas não abre.
+      return (
+        <li key={chave}>
+          <button
+            type="button"
+            disabled
+            className="flex min-h-11 w-full cursor-not-allowed items-center justify-between gap-2 rounded-lg border-l-4 border-transparent px-3 py-2 text-left text-base font-semibold text-slate-300"
+          >
+            <span>{textos.menu[chave]}</span>
+            <span className="shrink-0 rounded-full border border-slate-500 px-2 text-base font-medium whitespace-nowrap text-slate-300">{textos.menu.emBreve}</span>
+          </button>
+        </li>
+      )
+    }
+    return (
+      <li key={chave}>
+        <button
+          type="button"
+          aria-current={telaAtual === chave ? 'page' : undefined}
+          onClick={() => ir(chave)}
+          className={`flex min-h-11 w-full items-center rounded-lg border-l-4 px-3 py-2 text-left text-base font-semibold ${foco} ${
+            telaAtual === chave ? 'border-sky-300 bg-slate-600 text-white' : 'border-transparent text-slate-100 hover:bg-slate-700 hover:text-white'
+          }`}
+        >
+          {textos.menu[chave]}
+        </button>
+      </li>
+    )
+  }
+
   const conteudoDoMenu = (
     <>
       <nav aria-label={textos.menu.lateral}>
         <ul className="flex flex-col gap-1">
-          {itens.map((chave) => (
-            <li key={chave}>
-              <button
-                type="button"
-                aria-current={telaAtual === chave ? 'page' : undefined}
-                onClick={() => ir(chave)}
-                className={`flex min-h-11 w-full items-center rounded-lg border-l-4 px-3 py-2 text-left text-base font-semibold ${foco} ${
-                  telaAtual === chave ? 'border-sky-300 bg-slate-600 text-white' : 'border-transparent text-slate-100 hover:bg-slate-700 hover:text-white'
-                }`}
-              >
-                {textos.menu[chave]}
-              </button>
-            </li>
-          ))}
+          {itens.map((item) =>
+            item.grupo ? (
+              <li key={item.grupo} className="mt-2">
+                <p id={`${idBase}-grupo-${item.grupo}`} className="px-3 pb-1 text-base font-semibold text-slate-300">
+                  {textos.menu[item.grupo]}
+                </p>
+                <ul aria-labelledby={`${idBase}-grupo-${item.grupo}`} className="flex flex-col gap-1 border-l border-slate-600 pl-2">
+                  {item.itens.map(itemDoMenu)}
+                </ul>
+              </li>
+            ) : (
+              itemDoMenu(item)
+            ),
+          )}
         </ul>
       </nav>
       {aoSair && (
